@@ -251,7 +251,7 @@ Si los residuos todavía tienen patrón, el modelo se quedó corto y hay que vol
 
 ## 11. Predecir y medir el error (paso 5)
 
-Para predecir los 28 días de `valid`, el modelo arranca desde el último día de `train` y avanza un día por vez. El día 1 lo predice con datos reales; desde el día 2 en adelante, parte de lo que necesita son sus propias predicciones anteriores, porque los valores reales de esos días todavía no se conocen. La solución del curso hace lo mismo a mano con su `forecast_recursivo` ([`Producción/funciones.py`](../Producción/funciones.py)). Una consecuencia es que el error tiende a crecer con el horizonte, y por eso los intervalos de predicción que devuelve SARIMAX se van abriendo hacia el final.
+Para predecir los 28 días de `valid`, el modelo arranca desde el último día de `train` y avanza un día por vez. El día 1 lo predice con datos reales; desde el día 2 en adelante, parte de lo que necesita son sus propias predicciones anteriores, porque los valores reales de esos días todavía no se conocen. La solución del curso hace lo mismo a mano con su `forecast_recursivo` ([`Producción/anterior/funciones.py`](../Producción/anterior/funciones.py)). Una consecuencia es que el error tiende a crecer con el horizonte, y por eso los intervalos de predicción que devuelve SARIMAX se van abriendo hacia el final.
 
 Para medir el error sobre `valid` hay varias métricas y cada una tiene un sesgo distinto:
 

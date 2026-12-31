@@ -32,6 +32,9 @@ los dos archivos.
 | DEC-016 | produccion | Corregir `Producción/funciones.py`: encoders por serie, todas las variables, redondeo y predicciones unidas por clave (error de 9,6 a 8,4) |
 | DEC-017 | evaluacion | Medir `Producción/` a 8 días, en las 20 series y en 8 cortes de 2015 dentro de `train`, contra repetir la semana pasada (**superada por DEC-018**) |
 | DEC-018 | evaluacion | Una sola medición para todos los modelos: 8 días, 20 series y 13 cortes que cubren un año. Producción es la vara: MAE 8,3 |
+| DEC-019 | modelado | Un solo modelo de árboles para las 20 series, con pronóstico directo y ventas en relación al nivel de cada una (MAE 7,5 contra 8,3) |
+| DEC-020 | modelado | Rachas de ceros: ni variables propias ni filas excluidas, porque ninguna mejoró. El 25 de diciembre se predice 0 por regla |
+| DEC-021 | produccion | El modelo único reemplaza al anterior en `Producción/` después de ganar la medición final en `reserva` (5,6 contra 9,1) |
 
 ---
 
@@ -39,15 +42,14 @@ los dos archivos.
 
 | Decisión | Área |
 |---|---|
-| Tratamiento de las rachas largas de ceros (hasta 361 días) y las semanas con ventas casi nulas: dejarlas, marcarlas con una variable o excluirlas del entrenamiento | calidad-datos |
+| El modelo único predice de menos (1,3 unidades por día en los 13 cortes y 2,0 en `reserva`). Definir con quien use el pronóstico cuánto cuesta quedarse sin stock, y según eso sumar un stock de seguridad o entrenar con error cuadrático (sesgo −0,1 pero MAE 7,7 en los 13 cortes) | produccion |
+| `reserva` ya se usó (DEC-021). Para medir limpio un próximo cambio hacen falta ventas posteriores a 2015 | evaluacion |
 | Confirmar con quien conozca el origen de los datos si el precio 1,00 de `FOODS_3_090` (`CA_3`) es un relleno por falta de disponibilidad o un descuento real | calidad-datos |
-| Producción predice ventas para el 25 de diciembre (unas 460 unidades en total), aunque las tiendas cierran. Agregar la regla "cerrado = 0" en el subentregable 3 | produccion |
-| Tratamiento del 25 de diciembre (tiendas cerradas, ventas 0 en las 20 series): variable propia o filtrado. Ya resuelto para la serie de aprendizaje de SARIMA (DEC-012); falta para el resto de las series | feature-engineering |
 | Cómo representar la promoción de agosto-septiembre 2013 de `FOODS_3_090` (por ejemplo, precio relativo a la mediana de la serie) | feature-engineering |
 | Probar un efecto de día del mes como variable externa del SARIMAX (por ejemplo, primera o segunda mitad del mes, o Fourier del día del mes). Mirada rápida en `CA_3` / `FOODS_3_586`: los días 1 a 13 venden entre 1 % y 10 % más que la media y los días 22 a 31 entre 0 % y 14 % menos (posible efecto del cobro o de la ayuda alimentaria SNAP, columna `snap_CA` que el tablón no tiene). Sin test todavía; se conserva solo si baja el error del backtesting | modelado |
 | El coeficiente estacional del modelo elegido quedó pegado a 1 (0,9997, DEC-015): probar variables indicadoras del día de la semana en vez de términos estacionales, o dejar `D = 1` con `(0, 1, 1)₇` | modelado |
 | Reevaluar `p = 2` (los residuos dejan el retardo 2 en 0,10): la prueba del paso 5 cayó en un ajuste degenerado y hay que repetirla con valores iniciales de la solución de `p = 1` | modelado |
-| Cómo seguir mejorando el SARIMAX sin un `valid` limpio: cortes de backtesting que cubran noviembre-diciembre y todo el año (ya disponibles a 8 días, DEC-018), o usar `reserva` (23 días) como nueva medición | evaluacion |
+| Cómo seguir mejorando el SARIMAX sin un `valid` limpio: cortes de backtesting que cubran noviembre-diciembre y todo el año (ya disponibles a 8 días, DEC-018). `reserva` ya no sirve para esto: se usó en DEC-021 | evaluacion |
 
 ---
 
@@ -88,5 +90,11 @@ los dos archivos.
 **DEC-017 — Cómo se mide producción (superada por DEC-018).** Horizonte de 8 días (lo que pide el caso), las 20 series, MAE, y 8 cortes cada 42 días entre enero y noviembre de 2015, siempre dentro de `train`. Se compara con repetir la semana pasada (8,8). **Por qué:** los notebooks miden a 28 días en una sola serie, y ese número no dice nada sobre producción. **Regla:** Todo cambio en `Producción/` se mide con `04_scripts/medir_produccion.py` antes de aceptarlo; diferencias de 0,1 son ruido.
 
 **DEC-018 — Una sola forma de medir.** Todos los modelos pasan por la misma prueba: 8 días de horizonte, las 20 series y 13 cortes cada 28 días que cubren un año, dentro de `train`. Decide el MAE; el error relativo a la semana pasada (media geométrica por serie) muestra si la mejora es general o solo de los productos grandes. **Por qué:** el SARIMAX se medía a 28 días en una serie y producción a 8 días en 20, y así no se pueden comparar. Resultado: producción 8,3, SARIMAX 9,3, media de 4 semanas 10,5 y semana pasada 10,6. **Regla:** Un modelo nuevo se agrega como un método de `04_scripts/evaluacion.py` y reemplaza a producción solo si baja de 8,3 sin empeorar el error relativo (0,84). Los cortes no se cambian después de ver resultados.
+
+**DEC-019 — Un solo modelo para las 20 series.** Un único modelo de árboles (`HistGradientBoostingRegressor`) aprende de todas las series. Predice cada uno de los 8 días por separado (pronóstico directo) y su objetivo es `ventas / (media de 28 días + 1)`. **Por qué:** en los 13 cortes comete 7,5 contra 8,3 del modelo anterior, baja el error relativo de 0,84 a 0,75 y es el primero que le gana a la semana pasada en las 20 series. No depende de conocer los precios futuros (7,6 sin ellos). **Regla:** Para juntar series de tamaños distintos, expresar el objetivo en relación al nivel de cada una; y probar un modelo global antes de mantener uno por serie.
+
+**DEC-020 — Rachas de ceros y Navidad.** El modelo no usa variables de rachas de ceros ni excluye esas filas del entrenamiento. El 25 de diciembre se predice 0 con una regla, y en la historia se reemplaza por la semana anterior. **Por qué:** las variables de ceros dieron 7,7 y excluir las rachas 8,2, contra 7,5 de la versión simple. Las tiendas cierran en Navidad y dos ejemplos no alcanzan para aprenderlo. **Regla:** Una variante más compleja se adopta solo si baja el MAE 0,2 o más, o el error relativo 0,03 o más sin empeorar el MAE. Lo que se sabe con certeza va como regla, no se le pide al modelo.
+
+**DEC-021 — El modelo único pasa a `Producción/`.** Reemplaza a los 20 modelos por serie, que quedan en `Producción/anterior/` solo para comparar. **Por qué:** en `reserva`, medida una sola vez, comete 5,6 contra 9,1 del anterior y 8,8 de la semana pasada; sin contar Navidad, 5,9 contra 8,4 y 8,3. **Regla:** `reserva` queda usada: no se retoca el modelo con ese resultado. Predice de menos, así que para comprar mercadería hay que sumar un stock de seguridad.
 
 ---

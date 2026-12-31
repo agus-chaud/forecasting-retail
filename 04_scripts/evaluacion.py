@@ -23,6 +23,7 @@ from joblib import Parallel, delayed
 RAIZ = Path(__file__).resolve().parents[1]
 RUTA_TABLON = RAIZ / "02_datos" / "03_Entrenamiento" / "tablon_analitico.parquet"
 sys.path.insert(0, str(RAIZ / "Producción"))
+sys.path.insert(0, str(RAIZ / "Producción" / "anterior"))
 
 SERIE = ["store_id", "item_id"]  # una serie = una tienda + un producto
 CLAVE = SERIE + ["date"]
@@ -47,6 +48,13 @@ def crear_cortes(fin=FIN_TRAIN, n_cortes=N_CORTES, cada=DIAS_ENTRE_CORTES):
     """Últimos días conocidos de cada prueba, del más viejo al más nuevo."""
     ultimo = pd.Timestamp(fin) - pd.Timedelta(days=HORIZONTE)
     return [ultimo - pd.Timedelta(days=cada * n) for n in reversed(range(n_cortes))]
+
+
+# Medición final: tres pronósticos sobre reserva (9 al 31 de diciembre de 2015). El último
+# es el que hace Producción/. El día 16 cae en los dos primeros, porque 23 días no se
+# dividen justo en tramos de 8.
+CORTES_RESERVA = [pd.Timestamp(d) for d in ("2015-12-08", "2015-12-15", "2015-12-23")]
+FIN_RESERVA = pd.Timestamp("2015-12-31")
 
 
 def dias_a_predecir(corte):
@@ -133,8 +141,8 @@ def sarimax(datos, corte):
     return _por_serie(datos, corte, _sarimax_una_serie)
 
 
-def produccion(datos, corte):
-    """El código de Producción/: un modelo de árboles por serie, pronóstico recursivo."""
+def modelo_anterior(datos, corte):
+    """El código anterior de Producción/: un modelo por serie, pronóstico recursivo."""
     import funciones as f
 
     variables = SERIE + ["event_name_1", "month", "sell_price", "wday", "weekday"]
@@ -161,11 +169,21 @@ def produccion(datos, corte):
     return salida[CLAVE + ["ventas"]].rename(columns={"ventas": "pronostico"})
 
 
+def modelo_unico(datos, corte):
+    """Un solo modelo de árboles para las 20 series, pronóstico directo (DEC-019)."""
+    import modelo_unico as mu
+
+    tabla = mu.crear_tabla(datos)
+    modelo = mu.entrenar(mu.filas_para_entrenar(tabla, corte))
+    return mu.predecir(modelo, tabla, corte)
+
+
 METODOS = {
     "semana pasada": semana_pasada,
     "media 4 semanas": media_4_semanas,
     "SARIMAX": sarimax,
-    "producción": produccion,
+    "modelo anterior": modelo_anterior,
+    "modelo único": modelo_unico,
 }
 
 

@@ -2,7 +2,9 @@
 
 Esta guía explica cómo se comparan los modelos del proyecto, por qué se hace así y cómo leer el resultado. El código está en `04_scripts/evaluacion.py` y los resultados en el notebook `05_Comparacion_Modelos.ipynb`.
 
-**Resultado:** el código de producción es el mejor de los cuatro métodos. Se equivoca **8,3 unidades por día**, contra 10,6 de repetir la semana pasada. Ese 8,3 es lo que tiene que mejorar el modelo único del subentregable 3.
+**Resultado:** de los cuatro métodos que había, el mejor era el código de producción. Se equivoca **8,3 unidades por día**, contra 10,6 de repetir la semana pasada.
+
+> **Qué pasó después:** el modelo único bajó ese error a **7,5** con esta misma prueba, y hoy es el que está en `Producción/`. Ver la [guía 3](guia_03_un_solo_modelo.md). En esta guía, "producción" es el modelo anterior, que ahora está en `Producción/anterior/`.
 
 ---
 
@@ -37,7 +39,7 @@ Los cortes están cada 28 días, así que los 13 cubren un año entero. Esto se 
 - **Semana pasada:** copia el mismo día de la última semana.
 - **Media de 4 semanas:** promedia los últimos 4 días iguales.
 - **SARIMAX:** el modelo del notebook 04, ajustado a cada serie.
-- **Producción:** el código de `Producción/`, un modelo de árboles por serie.
+- **Producción:** el modelo anterior, de árboles, uno por serie.
 
 Las dos primeras son **líneas base**: reglas que se calculan en una línea. Si un modelo no les gana, no justifica su complejidad.
 
