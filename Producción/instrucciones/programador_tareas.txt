@@ -22,7 +22,7 @@ Puedes automatizar la ejecución de los scripts de reentrenamiento y predicción
      o
      ejecucion.py
    - En "Iniciar en (opcional)" pon la ruta de la carpeta de despliegue:
-     C:\Users\isaac\Google Drive\DS4B\CursoMachineLearningPython2\Casos\ML\02_Retail\07_despliegue
+     C:\ruta\a\tu\repo\Producción   (reemplazala por la ubicación de tu copia)
 
 6. Finaliza la tarea
    - Haz clic en "Finalizar" y asegúrate de que la tarea esté habilitada.

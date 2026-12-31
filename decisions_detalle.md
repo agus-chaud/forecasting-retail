@@ -398,3 +398,58 @@ Backtesting a 28 días, 6 cortes (parte B), MAE medio: media de 4 semanas 13,7; 
 **Código afectado:** `03_notebooks/04_SARIMA.ipynb`, sección 5 (partes A a D).
 
 ---
+
+## DEC-016: Corregir `Producción/funciones.py`
+
+**Área:** produccion | **Fase:** Producción (subentregable 1) | **Fecha:** 2026-12-31 | **Estado:** Vigente
+
+**Decisión:** Se corrigen cuatro errores que no hacían fallar el programa, más la compatibilidad con pandas 3:
+
+1. Los encoders se guardan por serie en `Producción/encoders/`, no en un archivo compartido.
+2. `modelizar` usa todas las columnas que recibe (antes salteaba las dos primeras con `[2:]`).
+3. El pronóstico se redondea con `round()` y no puede ser negativo (antes `astype("int")` cortaba los decimales).
+4. `forecast_recursivo` escribe cada predicción buscando su fecha, tienda y producto (antes, por posición).
+5. Se reemplaza `groupby().apply()` en `calidad_datos` y la unión con una tabla vacía en `lanzar_ejecucion`, que fallaban con pandas 3. Se agregan `scikit-learn`, `category_encoders` y `pytest` a `requirements.txt`.
+
+También se fija `random_state=0` en la selección de variables, para que los mismos datos den siempre el mismo resultado, y se agrega `preparar_datos.py`, que crea `train.pkl` y `DatosParaProduccion.csv`.
+
+**Alternativa descartada:** (a) Fijar pandas 2 en `requirements.txt`. (b) Reescribir `Producción/` completa. (c) No tocar el código y pasar directo al modelo único.
+
+**Por qué la descartamos:** (a) Los notebooks ya usan pandas 3 (DEC-003 se apoya en sus tipos). (b) Si cambia todo junto, no se sabe qué arreglo produjo la mejora. (c) Sin una versión sana del código actual no hay una comparación justa para el modelo único.
+
+Efecto de cada arreglo, acumulado (8 días, 20 series, 8 cortes de 2015, pandas 2):
+
+| Versión | MAE | Sesgo |
+|---|---|---|
+| Original | 9,58 | −3,31 |
+| + encoders por serie | 8,52 | +1,36 |
+| + todas las variables | 8,22 | +1,42 |
+| + redondeo | 8,31 | +1,99 |
+| Versión final (pandas 3) | 8,4 | +2,3 |
+
+- **El redondeo no baja el MAE.** Se mantiene porque cortar decimales sesga hacia abajo por construcción. El original compensaba en parte otros errores que empujan hacia arriba.
+- **El error 4 no tiene efecto medible acá**, porque los datos de la prueba vienen ordenados. Con las filas desordenadas, el pronóstico medio de `CA_3` / `FOODS_3_090` pasaba de 67,1 a 9,5. No se sabe si afectó algún pronóstico real: el CSV original no está en el repo.
+
+**Conclusión:** Un pipeline puede terminar sin errores y predecir mal. Reglas: (1) lo que se aprende al entrenar se guarda junto a su modelo; (2) columnas por nombre y uniones por clave, nunca por posición; (3) cada error corregido deja un test que falla con el código viejo.
+
+**Código afectado:** `Producción/funciones.py`, `Producción/preparar_datos.py`, `tests/test_produccion.py`, `requirements.txt`, `pytest.ini`.
+
+---
+
+## DEC-017: Medir producción a 8 días, en las 20 series
+
+**Área:** evaluacion | **Fase:** Producción (subentregable 1) | **Fecha:** 2026-12-31 | **Estado:** Vigente
+
+**Decisión:** `04_scripts/medir_produccion.py` entrena y predice en 8 cortes de 8 días, cada 42 días, entre enero y noviembre de 2015. Usa las 20 series, el MAE y una línea base: repetir la semana pasada. Todas las fechas están dentro de `train`.
+
+**Alternativa descartada:** (a) Usar los 28 días de DEC-011. (b) Medir en `valid` o en `reserva`.
+
+**Por qué la descartamos:** (a) El enunciado del caso pide 8 días y es lo que predice el código. (b) `valid` ya se usó en DEC-015 y `reserva` se guarda para la medición final del modelo único.
+
+Resultado: producción corregida 8,4 (31,8 % de las ventas) contra 8,8 (33,1 %) de repetir la semana pasada. Gana en 5 de los 8 cortes. La media de 4 semanas, que era la mejor línea base en `CA_3` / `FOODS_3_586` a 28 días, acá da 10,3.
+
+**Conclusión:** La línea base más difícil depende de la serie y del horizonte: hay que volver a medirla cuando cambia el problema. Unificar la medición de todos los modelos queda para el subentregable 2.
+
+**Código afectado:** `04_scripts/medir_produccion.py`.
+
+---

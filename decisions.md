@@ -29,6 +29,8 @@ los dos archivos.
 | DEC-013 | modelado | Sin diferenciar: `d = 0` y `D = 0`; el ciclo semanal (fijo) se modela con términos estacionales `P`, `Q` (`s = 7`); `D = 1` solo como alternativa en el backtesting (en el paso 5 empató con `Q = 1`, que ya se comporta como `D = 1`; ver DEC-015) |
 | DEC-014 | modelado | Órdenes leídos de ACF/PACF: partida SARIMA(1, 0, 0)(1, 0, 0)₇ y lista corta de 6 candidatos a comparar en el backtesting, sin elegir uno a ojo ni probar todo |
 | DEC-015 | modelado | Modelo del paso 5: SARIMAX(1, 0, 0)(1, 0, 1)₇ con Fourier `K = 1`; gana en el backtesting (MAE 11,7 contra 13,7) pero pierde en `valid` (10,4 contra 9,2): no supera de forma consistente a la línea base |
+| DEC-016 | produccion | Corregir `Producción/funciones.py`: encoders por serie, todas las variables, redondeo y predicciones unidas por clave (error de 9,6 a 8,4) |
+| DEC-017 | evaluacion | Medir `Producción/` a 8 días, en las 20 series y en 8 cortes de 2015 dentro de `train`, contra repetir la semana pasada |
 
 ---
 
@@ -38,6 +40,7 @@ los dos archivos.
 |---|---|
 | Tratamiento de las rachas largas de ceros (hasta 361 días) y las semanas con ventas casi nulas: dejarlas, marcarlas con una variable o excluirlas del entrenamiento | calidad-datos |
 | Confirmar con quien conozca el origen de los datos si el precio 1,00 de `FOODS_3_090` (`CA_3`) es un relleno por falta de disponibilidad o un descuento real | calidad-datos |
+| Producción predice ventas para el 25 de diciembre (unas 460 unidades en total), aunque las tiendas cierran. Agregar la regla "cerrado = 0" en el subentregable 3 | produccion |
 | Tratamiento del 25 de diciembre (tiendas cerradas, ventas 0 en las 20 series): variable propia o filtrado. Ya resuelto para la serie de aprendizaje de SARIMA (DEC-012); falta para el resto de las series | feature-engineering |
 | Cómo representar la promoción de agosto-septiembre 2013 de `FOODS_3_090` (por ejemplo, precio relativo a la mediana de la serie) | feature-engineering |
 | Probar un efecto de día del mes como variable externa del SARIMAX (por ejemplo, primera o segunda mitad del mes, o Fourier del día del mes). Mirada rápida en `CA_3` / `FOODS_3_586`: los días 1 a 13 venden entre 1 % y 10 % más que la media y los días 22 a 31 entre 0 % y 14 % menos (posible efecto del cobro o de la ayuda alimentaria SNAP, columna `snap_CA` que el tablón no tiene). Sin test todavía; se conserva solo si baja el error del backtesting | modelado |
@@ -78,5 +81,9 @@ los dos archivos.
 **DEC-014 — Lista corta de candidatos leída de ACF/PACF.** El paso 5 compara el modelo de partida SARIMA(1, 0, 0)(1, 0, 0)₇ y cinco variantes: `q = 1`, `p = 2`, `Q = 1`, `P = 2` y `D = 1` con (0, 1, 1)₇. **Por qué:** en los retardos cortos la PACF se corta después del 1 (0,43; luego 0,01, −0,05 y 0,00) y la ACF decae (0,43, 0,20, 0,05): AR(1). En los múltiplos de 7 la ACF no se corta ni decae (0,40 a 0,33) y la PACF baja de a poco (0,24, 0,16, 0,17): la lectura no da un único modelo. **Regla:** Usar ACF/PACF para acotar candidatos y elegir entre ellos con el backtesting, no al revés.
 
 **DEC-015 — Modelo del paso 5 y resultado.** Se elige SARIMAX(1, 0, 0)(1, 0, 1)₇ con constante y Fourier `K = 1`, ajustado con todo `train`. **Por qué:** en el backtesting de 6 cortes, `Q = 1` y `D = 1` empatan (13,4 y 13,3 sin Fourier; 11,7 y 11,6 con `K = 1`) y le ganan a la media de 4 semanas (13,7) solo con la ola anual; `K = 1, 2 y 3` dan casi lo mismo y se toma el más simple. Pero en `valid` (medición única) el elegido comete 10,4 contra 9,2 de la media de 4 semanas, y en noviembre-diciembre de 2013 y 2014 la ventaja es de solo 7 % (12,3 contra 13,2). El coeficiente estacional quedó en 0,9997: el modelo se comporta como uno con `D = 1`, lo que matiza DEC-013. **Regla:** Los cortes del backtesting deben cubrir las épocas del año que se pronostican; no afirmar que un modelo supera a la línea base si pierde en la medición final; y no retocar el modelo con el resultado de `valid`.
+
+**DEC-016 — Corrección de `Producción/`.** Cada serie guarda sus propios encoders, el modelo usa todas las variables elegidas, los pronósticos se redondean en vez de cortarse y cada predicción se escribe buscando su fecha, tienda y producto. **Por qué:** las 20 series usaban los encoders de la última y se descartaban las dos variables más útiles; el error medio bajó de 9,6 a 8,4 unidades por día. **Regla:** Lo que se aprende al entrenar se guarda junto a su modelo; elegir columnas por nombre y unir datos por clave, nunca por posición; cada error corregido deja un test.
+
+**DEC-017 — Cómo se mide producción.** Horizonte de 8 días (lo que pide el caso), las 20 series, MAE, y 8 cortes cada 42 días entre enero y noviembre de 2015, siempre dentro de `train`. Se compara con repetir la semana pasada (8,8). **Por qué:** los notebooks miden a 28 días en una sola serie, y ese número no dice nada sobre producción. **Regla:** Todo cambio en `Producción/` se mide con `04_scripts/medir_produccion.py` antes de aceptarlo; diferencias de 0,1 son ruido.
 
 ---
