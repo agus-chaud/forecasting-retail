@@ -30,7 +30,8 @@ los dos archivos.
 | DEC-014 | modelado | Órdenes leídos de ACF/PACF: partida SARIMA(1, 0, 0)(1, 0, 0)₇ y lista corta de 6 candidatos a comparar en el backtesting, sin elegir uno a ojo ni probar todo |
 | DEC-015 | modelado | Modelo del paso 5: SARIMAX(1, 0, 0)(1, 0, 1)₇ con Fourier `K = 1`; gana en el backtesting (MAE 11,7 contra 13,7) pero pierde en `valid` (10,4 contra 9,2): no supera de forma consistente a la línea base |
 | DEC-016 | produccion | Corregir `Producción/funciones.py`: encoders por serie, todas las variables, redondeo y predicciones unidas por clave (error de 9,6 a 8,4) |
-| DEC-017 | evaluacion | Medir `Producción/` a 8 días, en las 20 series y en 8 cortes de 2015 dentro de `train`, contra repetir la semana pasada |
+| DEC-017 | evaluacion | Medir `Producción/` a 8 días, en las 20 series y en 8 cortes de 2015 dentro de `train`, contra repetir la semana pasada (**superada por DEC-018**) |
+| DEC-018 | evaluacion | Una sola medición para todos los modelos: 8 días, 20 series y 13 cortes que cubren un año. Producción es la vara: MAE 8,3 |
 
 ---
 
@@ -46,7 +47,7 @@ los dos archivos.
 | Probar un efecto de día del mes como variable externa del SARIMAX (por ejemplo, primera o segunda mitad del mes, o Fourier del día del mes). Mirada rápida en `CA_3` / `FOODS_3_586`: los días 1 a 13 venden entre 1 % y 10 % más que la media y los días 22 a 31 entre 0 % y 14 % menos (posible efecto del cobro o de la ayuda alimentaria SNAP, columna `snap_CA` que el tablón no tiene). Sin test todavía; se conserva solo si baja el error del backtesting | modelado |
 | El coeficiente estacional del modelo elegido quedó pegado a 1 (0,9997, DEC-015): probar variables indicadoras del día de la semana en vez de términos estacionales, o dejar `D = 1` con `(0, 1, 1)₇` | modelado |
 | Reevaluar `p = 2` (los residuos dejan el retardo 2 en 0,10): la prueba del paso 5 cayó en un ajuste degenerado y hay que repetirla con valores iniciales de la solución de `p = 1` | modelado |
-| Cómo seguir mejorando el SARIMAX sin un `valid` limpio: cortes de backtesting que cubran noviembre-diciembre y todo el año, o usar `reserva` (23 días) como nueva medición | evaluacion |
+| Cómo seguir mejorando el SARIMAX sin un `valid` limpio: cortes de backtesting que cubran noviembre-diciembre y todo el año (ya disponibles a 8 días, DEC-018), o usar `reserva` (23 días) como nueva medición | evaluacion |
 
 ---
 
@@ -84,6 +85,8 @@ los dos archivos.
 
 **DEC-016 — Corrección de `Producción/`.** Cada serie guarda sus propios encoders, el modelo usa todas las variables elegidas, los pronósticos se redondean en vez de cortarse y cada predicción se escribe buscando su fecha, tienda y producto. **Por qué:** las 20 series usaban los encoders de la última y se descartaban las dos variables más útiles; el error medio bajó de 9,6 a 8,4 unidades por día. **Regla:** Lo que se aprende al entrenar se guarda junto a su modelo; elegir columnas por nombre y unir datos por clave, nunca por posición; cada error corregido deja un test.
 
-**DEC-017 — Cómo se mide producción.** Horizonte de 8 días (lo que pide el caso), las 20 series, MAE, y 8 cortes cada 42 días entre enero y noviembre de 2015, siempre dentro de `train`. Se compara con repetir la semana pasada (8,8). **Por qué:** los notebooks miden a 28 días en una sola serie, y ese número no dice nada sobre producción. **Regla:** Todo cambio en `Producción/` se mide con `04_scripts/medir_produccion.py` antes de aceptarlo; diferencias de 0,1 son ruido.
+**DEC-017 — Cómo se mide producción (superada por DEC-018).** Horizonte de 8 días (lo que pide el caso), las 20 series, MAE, y 8 cortes cada 42 días entre enero y noviembre de 2015, siempre dentro de `train`. Se compara con repetir la semana pasada (8,8). **Por qué:** los notebooks miden a 28 días en una sola serie, y ese número no dice nada sobre producción. **Regla:** Todo cambio en `Producción/` se mide con `04_scripts/medir_produccion.py` antes de aceptarlo; diferencias de 0,1 son ruido.
+
+**DEC-018 — Una sola forma de medir.** Todos los modelos pasan por la misma prueba: 8 días de horizonte, las 20 series y 13 cortes cada 28 días que cubren un año, dentro de `train`. Decide el MAE; el error relativo a la semana pasada (media geométrica por serie) muestra si la mejora es general o solo de los productos grandes. **Por qué:** el SARIMAX se medía a 28 días en una serie y producción a 8 días en 20, y así no se pueden comparar. Resultado: producción 8,3, SARIMAX 9,3, media de 4 semanas 10,5 y semana pasada 10,6. **Regla:** Un modelo nuevo se agrega como un método de `04_scripts/evaluacion.py` y reemplaza a producción solo si baja de 8,3 sin empeorar el error relativo (0,84). Los cortes no se cambian después de ver resultados.
 
 ---

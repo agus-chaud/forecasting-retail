@@ -56,4 +56,4 @@ Guarda `predicciones.csv`, con una fila por fecha, tienda y producto: 160 filas 
 Desde la raíz del repo:
 
 - `python -m pytest` revisa en segundos que no hayan vuelto los errores corregidos.
-- `python 04_scripts/medir_produccion.py` mide cuánto se equivoca. Tarda un par de minutos. La referencia es 8,4 unidades por día.
+- `python 04_scripts/medir_produccion.py` mide cuánto se equivoca. Tarda varios minutos. La referencia es 8,3 unidades por día.

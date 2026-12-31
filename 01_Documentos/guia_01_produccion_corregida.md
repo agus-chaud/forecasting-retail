@@ -4,6 +4,8 @@ Esta guía explica qué se cambió en `Producción/`, por qué, y qué concepto 
 
 **Resultado:** el error medio bajó de **9,6 a 8,4 unidades por día** en las 20 series. Ahora le gana, por poco, a la regla simple de repetir la semana pasada (8,8).
 
+> Estos números son de la primera medición, con 8 momentos de 2015. Después se fijó una medición común con 13 momentos de un año, donde producción da 8,3 y la semana pasada 10,6. Ver la [guía 2](guia_02_una_sola_forma_de_medir.md).
+
 ---
 
 ## 1. Qué hace `Producción/`
@@ -106,7 +108,7 @@ Efecto de cada arreglo, sumándolos de a uno:
 
 El **sesgo** dice hacia qué lado se equivoca: negativo es predecir de menos, positivo es predecir de más.
 
-Esta tabla se midió con pandas 2, porque el código original no corre con pandas 3. La versión final, con pandas 3, da **8,4 de error y +2,3 de sesgo**. Es el número que devuelve `04_scripts/medir_produccion.py` y el que se usa como referencia.
+Esta tabla se midió con pandas 2, porque el código original no corre con pandas 3. La versión final, con pandas 3, da **8,4 de error y +2,3 de sesgo**. Desde el subentregable 2, `04_scripts/medir_produccion.py` usa la medición común y devuelve 8,3.
 
 **Cómo leerla:**
 
@@ -143,7 +145,7 @@ Los tests de 2.1 a 2.4 se corrieron también contra el código viejo y fallan, c
 
 1. Corré `python -m pytest` y mirá que pasen todos.
 2. Volvé a poner el `[2:]` en `modelizar` y corré los tests de nuevo. ¿Cuál falla? Después deshacé el cambio.
-3. Corré `python 04_scripts/medir_produccion.py` (tarda un par de minutos). ¿En qué momentos pierde contra repetir la semana pasada?
+3. Corré `python 04_scripts/medir_produccion.py` (tarda varios minutos). ¿En qué momentos pierde contra repetir la semana pasada?
 
 **Preguntas de repaso**
 

@@ -13,3 +13,4 @@ ipykernel
 scikit-learn
 category_encoders
 pytest
+joblib
