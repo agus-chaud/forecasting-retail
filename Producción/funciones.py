@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pickle
@@ -16,6 +18,9 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.model_selection import RandomizedSearchCV
 
 from sklearn.metrics import mean_absolute_error
+
+# Carpeta donde se guardan los encoders, uno por producto
+CARPETA_ENCODERS = Path("./encoders")
 
 
 # FUNCION DE CALIDAD DE DATOS
@@ -47,8 +52,11 @@ def calidad_datos(x, num=None):
         registros.loc[registros.sell_price.isna(), "sell_price"] = moda
         return registros
 
-    temp = temp.groupby("item_id", group_keys=False).apply(imputar_moda)
-    return temp
+    # Se recorre producto por producto en vez de usar groupby().apply(): desde
+    # pandas 3, apply() ya no le pasa a la función la columna por la que agrupa,
+    # y se perdía item_id.
+    partes = [imputar_moda(grupo.copy()) for _, grupo in temp.groupby("item_id")]
+    return pd.concat(partes)
 
 
 # ---------------------------------------------------------------------
@@ -211,13 +219,30 @@ def crear_variables(x):
 
 
 # FUNCION DE TRANSFORMACION DE VARIABLES
+def rutas_encoders(producto):
+    """
+    Devuelve dónde se guardan los dos encoders de un producto.
+
+    Cada producto tiene los suyos: si compartieran archivo, el último en
+    entrenarse pisaría a los demás (DEC-016).
+    """
+    CARPETA_ENCODERS.mkdir(exist_ok=True)
+    return (
+        CARPETA_ENCODERS / f"ohe_{producto}.pkl",
+        CARPETA_ENCODERS / f"te_{producto}.pkl",
+    )
+
+
 def transformar_variables(x, y=None, modo="entrenamiento"):
 
     x.reset_index(inplace=True)
 
     # GESTION DE LOS ENCODERS
-    ruta_ohe = "./ohe_retail.pkl"
-    ruta_te = "./te_retail.pkl"
+    # x tiene que traer un solo producto: los encoders son por producto
+    productos = x["producto"].unique()
+    if len(productos) != 1:
+        raise ValueError(f"Se esperaba un solo producto y llegaron {len(productos)}")
+    ruta_ohe, ruta_te = rutas_encoders(productos[0])
 
     # ONE HOT ENCODING
     var_ohe = ["event_name_1"]
@@ -281,7 +306,8 @@ def preseleccionar_variables(x, y):
     # ASEGURAR QUE Y TIENE LOS MISMOS REGISTROS QUE X
     y = y.loc[y.index.isin(x.index)]
 
-    mutual_selector = mutual_info_regression(x, y)
+    # random_state fijo: con los mismos datos, siempre elige las mismas variables
+    mutual_selector = mutual_info_regression(x, y, random_state=0)
     posicion_variable_limite = 75
     ranking_mi = pd.DataFrame(mutual_selector, index=x.columns).reset_index()
     ranking_mi.columns = ["variable", "importancia_mi"]
@@ -308,8 +334,10 @@ def modelizar(x_producto, y):
     Devuelve el mejor modelo.
     """
 
-    # Excluye el producto como variable de modelización
-    var_modelizar = x_producto.columns.to_list()[2:]
+    # Se usan todas las columnas: preseleccionar_variables() ya sacó el producto.
+    # Vienen ordenadas de más a menos útil, así que saltear las primeras
+    # descartaría justo las mejores (DEC-016).
+    var_modelizar = x_producto.columns.to_list()
 
     # Define la validación cruzada
     time_cv = TimeSeriesSplit(5, test_size=8)
@@ -408,7 +436,7 @@ def lanzar_ejecucion(df):
     with open(ruta_modelos, mode="rb") as file:
         lista_modelos = pickle.load(file)
 
-    predicciones_df = pd.DataFrame(columns=["date", "producto", "ventas", "prediccion"])
+    lista_predicciones = []
 
     for cada in range(0, len(lista_modelos)):
 
@@ -439,10 +467,16 @@ def lanzar_ejecucion(df):
             }
         )
 
-        predicciones["prediccion"] = predicciones.prediccion.astype("int")
+        # Se redondea antes de pasar a entero: astype("int") solo corta los
+        # decimales (4,9 pasa a 4) y dejaría el pronóstico siempre bajo (DEC-016).
+        # clip(lower=0) evita ventas negativas.
+        predicciones["prediccion"] = (
+            predicciones.prediccion.clip(lower=0).round().astype("int")
+        )
 
-        predicciones_df = pd.concat([predicciones_df, predicciones])
+        lista_predicciones.append(predicciones)
 
+    predicciones_df = pd.concat(lista_predicciones)
     predicciones_df = predicciones_df.loc[
         predicciones_df.index == predicciones_df.index.min()
     ]
@@ -478,6 +512,8 @@ def forecast_recursivo(x):
     Y así hasta que finaliza 8 ciclos para predecir la semana que queremos.
     """
 
+    x = x.copy()  # para no modificar los datos de quien llama
+
     for cada in range(0, 8):
         paso1_df = calidad_datos(x)
         paso2_df = crear_variables(paso1_df)
@@ -487,15 +523,16 @@ def forecast_recursivo(x):
         f["store_id"] = f.producto.str[:4]
         f["item_id"] = f.producto.str[5:]
 
-        # Actualiza el dato de ventas con la predicción
-        x.loc[
-            (x.index.isin(f.date))
-            & (x.store_id.isin(f.store_id))
-            & (x.item_id.isin(f.item_id)),
-            "ventas",
-        ] = f.prediccion
+        # Actualiza el dato de ventas con la predicción. Cada predicción se busca
+        # por su clave (fecha, tienda, producto): así cae en la fila correcta
+        # aunque el archivo venga en otro orden (DEC-016).
+        pronostico = dict(zip(zip(f.date, f.store_id, f.item_id), f.prediccion))
+        claves = zip(x.index, x.store_id, x.item_id)
+        x["ventas"] = [
+            pronostico.get(clave, venta) for clave, venta in zip(claves, x.ventas)
+        ]
 
         # Elimina el día más antiguo de x
-        x = x.loc[x.index != x.index.min()]
+        x = x.loc[x.index != x.index.min()].copy()
 
     return x

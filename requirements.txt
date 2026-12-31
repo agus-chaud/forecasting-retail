@@ -10,3 +10,6 @@ openpyxl
 pyarrow
 statsmodels
 ipykernel
+scikit-learn
+category_encoders
+pytest
