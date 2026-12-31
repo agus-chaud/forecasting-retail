@@ -5,6 +5,8 @@ Esta guía explica qué se cambió en `Producción/`, por qué, y qué concepto 
 **Resultado:** el error medio bajó de **9,6 a 8,4 unidades por día** en las 20 series. Ahora le gana, por poco, a la regla simple de repetir la semana pasada (8,8).
 
 > Estos números son de la primera medición, con 8 momentos de 2015. Después se fijó una medición común con 13 momentos de un año, donde producción da 8,3 y la semana pasada 10,6. Ver la [guía 2](guia_02_una_sola_forma_de_medir.md).
+>
+> **Este modelo ya no es el que se usa.** Lo reemplazó el modelo único de la [guía 3](guia_03_un_solo_modelo.md). La guía sigue valiendo por los errores y los conceptos que explica. El código está en `Producción/anterior/funciones.py`; los tres scripts del paso a paso de abajo existen, pero hoy hacen lo mismo con el modelo nuevo.
 
 ---
 
@@ -108,7 +110,7 @@ Efecto de cada arreglo, sumándolos de a uno:
 
 El **sesgo** dice hacia qué lado se equivoca: negativo es predecir de menos, positivo es predecir de más.
 
-Esta tabla se midió con pandas 2, porque el código original no corre con pandas 3. La versión final, con pandas 3, da **8,4 de error y +2,3 de sesgo**. Desde el subentregable 2, `04_scripts/medir_produccion.py` usa la medición común y devuelve 8,3.
+Esta tabla se midió con pandas 2, porque el código original no corre con pandas 3. La versión final, con pandas 3, da **8,4 de error y +2,3 de sesgo**. Con la medición común de la guía 2, este modelo da 8,3.
 
 **Cómo leerla:**
 
@@ -120,7 +122,7 @@ Esta tabla se midió con pandas 2, porque el código original no corre con panda
 
 **El concepto.** Un test es un pedacito de código que revisa que otro haga lo que debe. Se corren todos juntos después de cada cambio, y si algo se rompió, avisan.
 
-Están en `tests/test_produccion.py`. Usan ventas inventadas, así que corren en segundos y sin la base de datos:
+Están en `tests/test_modelo_anterior.py`. Usan ventas inventadas, así que corren en segundos y sin la base de datos:
 
 | Test | Qué cuida |
 |---|---|
@@ -130,22 +132,23 @@ Están en `tests/test_produccion.py`. Usan ventas inventadas, así que corren en
 | `test_redondea_al_entero_mas_cercano` | Que 4,9 dé 5, y que no haya negativos (2.3) |
 | `test_el_orden_del_archivo_no_cambia_el_pronostico` | Que no se crucen los productos (2.4) |
 | `test_no_usa_las_ventas_del_futuro` | Que no haya fuga de información |
-| `test_preparar_datos_separa_bien` | Que los días a predecir lleguen sin ventas |
 
 Los tests de 2.1 a 2.4 se corrieron también contra el código viejo y fallan, como corresponde. Un test que nunca puede fallar no cuida nada.
 
-## 5. Qué sigue sin resolver
+## 5. Qué quedaba sin resolver
 
-- **El 25 de diciembre.** Las tiendas cierran y venden 0, pero el modelo predice unas 460 unidades en total para ese día. Solo vio dos Navidades, muy pocas para aprenderlo. Se resuelve con una regla en el subentregable 3.
+Los tres primeros puntos se trataron con el modelo único (guía 3).
+
+- **El 25 de diciembre.** Las tiendas cierran y venden 0, pero el modelo predice unas 460 unidades en total para ese día. Solo vio dos Navidades, muy pocas para aprenderlo. Se resolvió con una regla.
 - **Predice de más** (sesgo de +2,3).
-- **Cada modelo aprende solo de su serie.** Un modelo único para las 20 dio 6,7 en una primera prueba. También es del subentregable 3.
+- **Cada modelo aprende solo de su serie.** Un modelo único para las 20 dio 6,7 en una primera prueba, con estos mismos 8 momentos.
 - **La búsqueda de parámetros está vacía:** `modelizar` prueba una única configuración.
 
 ## 6. Para practicar
 
 1. Corré `python -m pytest` y mirá que pasen todos.
-2. Volvé a poner el `[2:]` en `modelizar` y corré los tests de nuevo. ¿Cuál falla? Después deshacé el cambio.
-3. Corré `python 04_scripts/medir_produccion.py` (tarda varios minutos). ¿En qué momentos pierde contra repetir la semana pasada?
+2. En `Producción/anterior/funciones.py`, volvé a poner el `[2:]` en `modelizar` y corré los tests de nuevo. ¿Cuál falla? Después deshacé el cambio.
+3. En el notebook 05, mirá la tabla por momento. ¿En cuáles pierde este modelo (ahí se llama "producción") contra repetir la semana pasada?
 
 **Preguntas de repaso**
 
@@ -166,6 +169,6 @@ Los tests de 2.1 a 2.4 se corrieron también contra el código viejo y fallan, c
 
 ## Dónde está cada cosa
 
-- El código: `Producción/funciones.py`. Los comentarios con "DEC-016" marcan cada arreglo.
+- El código: `Producción/anterior/funciones.py`. Los comentarios con "DEC-016" marcan cada arreglo.
 - Las decisiones: DEC-016 y DEC-017 en [`decisions.md`](../decisions.md).
-- Los pasos para correrlo: [`explicacion.md`](../Producción/instrucciones/explicacion.md).
+- Los pasos para correr la versión actual: [`explicacion.md`](../Producción/instrucciones/explicacion.md).

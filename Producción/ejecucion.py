@@ -1,45 +1,39 @@
-import warnings
+"""
+Paso 3: predice los próximos 8 días y los guarda en predicciones.csv.
 
-warnings.filterwarnings("ignore")
+Cómo lanzarlo, desde esta carpeta:  python ejecucion.py
+"""
 
-# Cargar las funciones auxiliares
-from funciones import *
+import pickle
 
-# Cargar los datos
-df = pd.read_csv(
-    "./DatosParaProduccion.csv", sep=";", parse_dates=["date"], index_col="date"
-)
+import pandas as pd
 
-# Seleccionar solo las que se han usado
-variables_finales = [
-    "store_id",
-    "item_id",
-    "event_name_1",
-    "month",
-    "sell_price",
-    "wday",
-    "weekday",
-    "ventas",
-]
+import modelo_unico as mu
 
-df = df[variables_finales]
 
-# Determinar el último día real de ventas (el 9º desde el final, antes de los 8 días a predecir)
-ultimo_dia_real = df.index.sort_values().unique()[-9]
+def pronosticar(guardado, datos):
+    """Predice los 8 días que siguen a la última fecha con ventas."""
+    # El modelo identifica cada serie por un número. Si faltara una, los números se
+    # correrían y se mezclarían los productos.
+    if mu.listar_series(datos) != guardado["series"]:
+        raise ValueError(
+            "Las series de DatosParaProduccion.csv no son las del entrenamiento. "
+            "Volvé a correr preparar_datos.py y reentrenamiento.py."
+        )
+    corte = datos.loc[datos["ventas"].notna(), "date"].max()
+    pronostico = mu.predecir(guardado["modelo"], mu.crear_tabla(datos), corte)
+    return pronostico.rename(columns={"pronostico": "ventas"})
 
-# Lanzar la predicción
-forecast = forecast_recursivo(df).sort_values(by=["store_id", "item_id"])
 
-# Filtrar solo las predicciones posteriores al último día real
-forecast_filtrado = forecast.reset_index()
-forecast_filtrado = forecast_filtrado[forecast_filtrado["date"] > ultimo_dia_real]
+if __name__ == "__main__":
+    with open("./modelo_unico.pkl", "rb") as archivo:
+        guardado = pickle.load(archivo)
+    datos = pd.read_csv("./DatosParaProduccion.csv", sep=";", parse_dates=["date"])
 
-# Filtrar columnas para la salida final
-cols_salida = ["date", "store_id", "item_id", "ventas"]
-if all(col in forecast_filtrado.columns for col in cols_salida):
-    forecast_filtrado = forecast_filtrado[cols_salida]
-
-# Ordenar por date, store_id, item_id
-forecast_filtrado = forecast_filtrado.sort_values(by=["date", "store_id", "item_id"])
-# Guardar el resultado filtrado
-forecast_filtrado.to_csv("./predicciones.csv", index=False)
+    salida = pronosticar(guardado, datos)[["date"] + mu.SERIE + ["ventas"]]
+    salida = salida.sort_values(["date"] + mu.SERIE)
+    salida.to_csv("./predicciones.csv", index=False)
+    print(
+        f"predicciones.csv: {len(salida)} filas, "
+        f"de {salida['date'].min().date()} a {salida['date'].max().date()}"
+    )

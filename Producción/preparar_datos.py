@@ -1,10 +1,11 @@
 """
-Crea los dos archivos que necesitan reentrenamiento.py y ejecucion.py.
+Paso 1: crea los dos archivos que necesitan reentrenamiento.py y ejecucion.py.
 
 Parte de tablon_analitico.parquet (lo genera el notebook 01) y guarda en esta carpeta:
 
-* train.pkl: la historia para entrenar, hasta FIN_TRAIN.
-* DatosParaProduccion.csv: los últimos 23 días, de los cuales se predicen los 8 finales.
+* train.pkl: toda la historia conocida, para entrenar.
+* DatosParaProduccion.csv: los últimos días conocidos y los 8 días a predecir, con las
+  ventas de esos 8 vacías.
 
 Cómo lanzarlo, desde esta carpeta:  python preparar_datos.py
 """
@@ -13,41 +14,39 @@ from pathlib import Path
 
 import pandas as pd
 
+from modelo_unico import HORIZONTE, SERIE
+
 RUTA_TABLON = Path("../02_datos/03_Entrenamiento/tablon_analitico.parquet")
+COLUMNAS = SERIE + ["date", "ventas", "sell_price"]
 
-# Último día de entrenamiento: el mismo corte que usan los notebooks (DEC-002)
-FIN_TRAIN = "2015-11-10"
-
-DIAS_A_PREDECIR = 8
-# El modelo mira hasta 15 días hacia atrás, así que hacen falta 15 días conocidos
-DIAS_DE_HISTORIA = 15
+# El modelo mira 56 días hacia atrás, más 7 para reemplazar la Navidad
+DIAS_DE_HISTORIA = 63
 
 
-def separar_datos(tablon, fin_train=FIN_TRAIN):
+def separar_datos(tablon):
     """Recibe el tablón con la fecha como índice y devuelve (train, produccion)."""
     # Sin precio = el producto todavía no se vendía en esa tienda (DEC-001)
-    tablon = tablon.loc[tablon["sell_price"].notna()].sort_index(kind="stable")
+    datos = tablon.loc[tablon["sell_price"].notna()].reset_index()[COLUMNAS]
+    datos = datos.sort_values(SERIE + ["date"]).reset_index(drop=True)
 
-    train = tablon.loc[tablon.index <= fin_train]
+    corte = datos["date"].max() - pd.Timedelta(days=HORIZONTE)  # último día conocido
+    train = datos.loc[datos["date"] <= corte]
 
-    fechas = tablon.index.unique().sort_values()
-    produccion = tablon.loc[
-        tablon.index >= fechas[-(DIAS_DE_HISTORIA + DIAS_A_PREDECIR)]
-    ].copy()
-
-    # Las ventas de los días a predecir se borran (quedan en 0): en la vida real
-    # todavía no se conocen, y así es imposible usarlas por error.
-    produccion.loc[produccion.index >= fechas[-DIAS_A_PREDECIR], "ventas"] = 0
-
+    desde = corte - pd.Timedelta(days=DIAS_DE_HISTORIA)
+    produccion = datos.loc[datos["date"] > desde].copy()
+    # En la vida real estas ventas todavía no existen: se dejan vacías para que sea
+    # imposible usarlas por error
+    produccion["ventas"] = produccion["ventas"].astype(float)
+    produccion.loc[produccion["date"] > corte, "ventas"] = float("nan")
     return train, produccion
 
 
 if __name__ == "__main__":
     train, produccion = separar_datos(pd.read_parquet(RUTA_TABLON))
     train.to_pickle("./train.pkl")
-    produccion.to_csv("./DatosParaProduccion.csv", sep=";", index_label="date")
-    print(f"train.pkl: {len(train)} filas, hasta {train.index.max().date()}")
+    produccion.to_csv("./DatosParaProduccion.csv", sep=";", index=False)
+    print(f"train.pkl: {len(train)} filas, hasta {train['date'].max().date()}")
     print(
         f"DatosParaProduccion.csv: {len(produccion)} filas, "
-        f"de {produccion.index.min().date()} a {produccion.index.max().date()}"
+        f"de {produccion['date'].min().date()} a {produccion['date'].max().date()}"
     )

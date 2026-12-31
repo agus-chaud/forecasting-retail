@@ -1,28 +1,26 @@
-import warnings
+"""
+Paso 2: entrena el modelo único con train.pkl y lo guarda en modelo_unico.pkl.
 
-warnings.filterwarnings("ignore")
+Cómo lanzarlo, desde esta carpeta:  python reentrenamiento.py
+"""
 
-# Cargar las funciones auxiliares
-from funciones import *
+import pickle
 
-# Cargar los datos
-df = pd.read_pickle("./train.pkl")
+import pandas as pd
 
-# Seleccionar solo las que se han usado
-variables_finales = [
-    "store_id",
-    "item_id",
-    "event_name_1",
-    "month",
-    "sell_price",
-    "wday",
-    "weekday",
-    "ventas",
-]
+import modelo_unico as mu
 
-df = df[variables_finales]
 
-paso1_df = calidad_datos(df)
-paso2_df = crear_variables(paso1_df)
+def entrenar_con_todo(datos):
+    """Entrena con toda la historia. Guarda también qué series vio el modelo."""
+    tabla = mu.crear_tabla(datos)
+    modelo = mu.entrenar(mu.filas_para_entrenar(tabla, corte=datos["date"].max()))
+    return {"modelo": modelo, "series": mu.listar_series(datos)}
 
-lanzar_entrenamiento(paso2_df)
+
+if __name__ == "__main__":
+    datos = pd.read_pickle("./train.pkl")
+    guardado = entrenar_con_todo(datos)
+    with open("./modelo_unico.pkl", "wb") as archivo:
+        pickle.dump(guardado, archivo)
+    print(f"Modelo entrenado con {len(guardado['series'])} series: modelo_unico.pkl")

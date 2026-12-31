@@ -3,7 +3,7 @@ Mide cuánto se equivoca el código de Producción/ contra las dos reglas simple
 
 Usa la medición común del proyecto (evaluacion.py, DEC-018): 13 momentos de un año, 8 días
 de pronóstico y las 20 series. Sirve para revisar rápido un cambio en Producción/ sin
-abrir el notebook 05.
+abrir los notebooks.
 
 Cómo lanzarlo, desde la raíz del repo:  python 04_scripts/medir_produccion.py
 """
@@ -14,7 +14,7 @@ import evaluacion as ev
 def main():
     metodos = {
         nombre: ev.METODOS[nombre]
-        for nombre in ["semana pasada", "media 4 semanas", "producción"]
+        for nombre in ["semana pasada", "media 4 semanas", "modelo único"]
     }
     print("Midiendo 13 momentos; puede tardar varios minutos...", flush=True)
     resultados = ev.evaluar(metodos, ev.cargar_datos())

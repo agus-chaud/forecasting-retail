@@ -432,7 +432,7 @@ Efecto de cada arreglo, acumulado (8 días, 20 series, 8 cortes de 2015, pandas 
 
 **Conclusión:** Un pipeline puede terminar sin errores y predecir mal. Reglas: (1) lo que se aprende al entrenar se guarda junto a su modelo; (2) columnas por nombre y uniones por clave, nunca por posición; (3) cada error corregido deja un test que falla con el código viejo.
 
-**Código afectado:** `Producción/funciones.py`, `Producción/preparar_datos.py`, `tests/test_produccion.py`, `requirements.txt`, `pytest.ini`.
+**Código afectado:** `Producción/funciones.py`, `Producción/preparar_datos.py`, `tests/test_produccion.py`, `requirements.txt`, `pytest.ini`. Desde DEC-021, `funciones.py` está en `Producción/anterior/` y sus tests en `tests/test_modelo_anterior.py`.
 
 ---
 
@@ -479,5 +479,96 @@ Resultado: producción corregida 8,4 (31,8 % de las ventas) contra 8,8 (33,1 %) 
 **Conclusión:** La vara para el modelo único es un MAE de 8,3 con un error relativo de 0,84 o menos. Diferencias de una o dos décimas no alcanzan para elegir. Los cortes quedan fijos: cambiarlos después de ver resultados sería elegir la prueba que favorece al modelo.
 
 **Código afectado:** `04_scripts/evaluacion.py`, `04_scripts/medir_produccion.py`, `03_notebooks/05_Comparacion_Modelos.ipynb`, `tests/test_evaluacion.py`.
+
+---
+
+## DEC-019: Un solo modelo para las 20 series
+
+**Área:** modelado | **Fase:** 06 Modelo único (subentregable 3) | **Fecha:** 2026-12-31 | **Estado:** Vigente
+
+**Decisión:** Un único `HistGradientBoostingRegressor` (300 árboles, tasa de aprendizaje 0,05, pérdida `absolute_error`) aprende de las 20 series.
+
+1. Cada fila es una combinación de serie, día en que se predice y días hacia adelante (1 a 8): pronóstico directo, no recursivo.
+2. El objetivo es `ventas / (media de 28 días + 1)`, y cada fila pesa `media + 1` para que el error siga contándose en unidades.
+3. Usa 14 variables: la serie, 6 del nivel reciente, 2 del mismo día de la semana, 4 de calendario y el precio relativo al habitual.
+
+**Alternativa descartada:** (a) Seguir con un modelo por serie. (b) Predecir en unidades, sin dividir por el nivel. (c) Pronóstico recursivo. (d) Agregar una librería como LightGBM.
+
+**Por qué la descartamos:** (a) Pierde en la prueba común, como muestra la tabla. (b) y (c) no se midieron por separado: se eligieron por diseño. En unidades, las series grandes dominan el aprendizaje, y el recursivo usa sus propias predicciones como si fueran ventas. (d) `scikit-learn` ya está en el proyecto y entrena en segundos.
+
+| Método (13 cortes) | MAE | % de ventas | Sesgo | Error relativo | Series ganadas | Cortes ganados |
+|---|---|---|---|---|---|---|
+| **Modelo único** | **7,52** | 27,5 % | −1,33 | 0,75 | 20 | 13 |
+| Modelo anterior | 8,34 | 30,5 % | +1,06 | 0,84 | 17 | 11 |
+| SARIMAX | 9,26 | 33,9 % | +0,33 | 0,92 | 17 | 9 |
+| Semana pasada | 10,57 | 38,7 % | −0,06 | 1,00 | - | - |
+
+- **Contra el modelo anterior** es mejor en 16 de 20 series y en 11 de 13 cortes.
+- **Sin `FOODS_3_090`** (que domina el promedio) también gana: 6,5 contra 7,3.
+- **Precio futuro:** usarlo supone que la empresa ya fijó los precios de los próximos 8 días. Sin ese dato el MAE es 7,57.
+- **Límite:** los 13 cortes se usaron para elegir la variante, así que el 7,52 puede ser algo optimista. La medición limpia está en DEC-021.
+
+**Conclusión:** Las series comparten patrones, y aprenderlos juntas rinde más que hacerlo por separado.
+
+**Código afectado:** `Producción/modelo_unico.py`, `04_scripts/evaluacion.py`, `03_notebooks/06_Modelo_Unico.ipynb`, `tests/test_modelo_unico.py`.
+
+---
+
+## DEC-020: Rachas de ceros y 25 de diciembre
+
+**Área:** modelado | **Fase:** 06 Modelo único (subentregable 3) | **Fecha:** 2026-12-31 | **Estado:** Vigente
+
+**Decisión:** El modelo no recibe variables sobre las rachas de ceros y entrena con todas las filas, incluidas las de esas rachas. El 25 de diciembre se predice 0 con una regla. En la historia, ese día se reemplaza por el mismo día de la semana anterior (como en DEC-012) y no se usa para entrenar.
+
+**Alternativa descartada:** (a) Cuatro variables de ceros: días seguidos sin vender, parte de los últimos 14 y 56 días en cero, y promedio de los días con ventas. (b) Lo anterior y además excluir del entrenamiento los días dentro de rachas de 25 o más. (c) Las variables de ceros con más árboles y más lentos. (d) Dejar que el modelo aprenda la Navidad.
+
+**Por qué la descartamos:** La regla se fijó antes de medir: adoptar una variante más compleja solo si baja el MAE 0,2 o más, o el error relativo 0,03 o más sin empeorar el MAE.
+
+| Variante (13 cortes) | MAE | Sesgo | Error relativo | Series ganadas |
+|---|---|---|---|---|
+| **Simple** | **7,52** | −1,33 | 0,75 | 20 |
+| (a) + variables de ceros | 7,70 | −1,12 | 0,76 | 20 |
+| (c) + ceros, más árboles | 7,70 | −0,97 | 0,76 | 20 |
+| (b) + ceros, sin rachas largas | 8,15 | −0,57 | 0,85 | 17 |
+
+(d) Hay solo dos Navidades en la historia, y se sabe de antemano que las tiendas cierran.
+
+- **Por qué las variables de ceros no ayudan (hipótesis, no medida):** el nivel, la última semana y la última venta ya valen cero en una racha.
+- **Límite:** las rachas siguen siendo difíciles de anticipar. El modelo reacciona cuando empiezan, no las predice.
+
+**Conclusión:** El pendiente de las rachas de ceros queda resuelto para este modelo: se dejan como están. La variante simple gana también en las tres series donde el modelo anterior perdía contra la semana pasada.
+
+**Código afectado:** `Producción/modelo_unico.py`, `03_notebooks/06_Modelo_Unico.ipynb`.
+
+---
+
+## DEC-021: El modelo único reemplaza al anterior en `Producción/`
+
+**Área:** produccion | **Fase:** 06 Modelo único (subentregable 3) | **Fecha:** 2026-12-31 | **Estado:** Vigente
+
+**Decisión:** `Producción/` usa el modelo único. El código de los 20 modelos por serie pasa a `Producción/anterior/funciones.py`, solo para poder repetir la comparación. Se entrena con toda la historia conocida (hasta el 2015-12-23), y no hasta el fin de `train`.
+
+**Alternativa descartada:** (a) Decidir solo con los 13 cortes. (b) Borrar el código anterior. (c) Usar los dos y elegir por serie.
+
+**Por qué la descartamos:** (a) Esos cortes ya se usaron para elegir la variante. (b) Sin él no se puede repetir la comparación. (c) El modelo anterior gana en 4 series, por poco: no compensa mantener dos sistemas.
+
+La regla estaba fijada antes: reemplaza al anterior si también gana en `reserva`. Se midió una sola vez, con tres pronósticos de 8 días (cortes 2015-12-08, 12-15 y 12-23; el 16 de diciembre cae en dos, porque 23 días no se dividen en grupos de 8).
+
+| Método (`reserva`) | MAE | % de ventas | Sesgo | MAE sin el 25 de diciembre |
+|---|---|---|---|---|
+| **Modelo único** | **5,64** | 26,1 % | −1,95 | **5,88** |
+| Semana pasada | 8,78 | 40,7 % | +1,05 | 8,27 |
+| Modelo anterior | 9,07 | 42,1 % | +2,07 | 8,40 |
+| SARIMAX | 9,78 | 45,3 % | +1,98 | 9,18 |
+| Media de 4 semanas | 11,19 | 51,9 % | +3,99 | 10,77 |
+
+- Gana en las 20 series contra la semana pasada y en los tres pronósticos.
+- **Una parte de la ventaja es de un solo producto:** `CA_4` / `FOODS_3_090` vendió 0 y el modelo anterior predecía unas 24 unidades por día. Sin `FOODS_3_090`, el modelo único sigue ganando: 6,1 contra 8,2 del anterior y 7,3 del SARIMAX, que queda segundo.
+- **Riesgo:** predice de menos, porque minimizar el error absoluto lleva a la mediana. Entrenado con error cuadrático, en los 13 cortes el sesgo pasa de −1,33 a −0,11 y el MAE sube a 7,71. Se mantiene el error absoluto porque el MAE es la métrica acordada; si se usa para comprar, hace falta un stock de seguridad o revisar esa elección.
+- **Límite:** son tres pronósticos de un mismo mes. El 10 % de mejora de los 13 cortes es una estimación más estable que el 38 % de acá.
+
+**Conclusión:** El reemplazo está respaldado por dos pruebas independientes. `reserva` ya no sirve para elegir modelos: el próximo cambio necesita datos nuevos.
+
+**Código afectado:** `Producción/` completa, `04_scripts/evaluacion.py`, `04_scripts/medir_produccion.py`, `tests/`.
 
 ---

@@ -1,5 +1,6 @@
 """
-Tests de la carpeta Producción. Cada uno cuida un error que ya ocurrió (DEC-016).
+Tests del modelo anterior (un modelo por serie). Cada uno cuida un error que ya
+ocurrió (DEC-016). Los del modelo actual están en test_modelo_unico.py.
 
 Usan ventas inventadas, así que corren sin la base de datos.
 Cómo lanzarlos, desde la raíz del repo:  python -m pytest
@@ -13,11 +14,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-CARPETA = Path(__file__).resolve().parents[1] / "Producción"
+CARPETA = Path(__file__).resolve().parents[1] / "Producción" / "anterior"
 sys.path.insert(0, str(CARPETA))
 
 import funciones as f  # noqa: E402
-from preparar_datos import separar_datos  # noqa: E402
 
 # Ventas medias por día: una serie grande y una chica, para que se note si se mezclan
 NIVELES = {"FOODS_A": 100, "FOODS_B": 5}
@@ -144,13 +144,3 @@ def test_no_usa_las_ventas_del_futuro(carpeta_entrenada, monkeypatch):
     futuro = alterados.index > alterados.index.max() - pd.Timedelta(days=8)
     alterados.loc[futuro, "ventas"] = 9999
     pd.testing.assert_series_equal(pronosticar(datos), pronosticar(alterados))
-
-
-def test_preparar_datos_separa_bien():
-    """Entrena hasta el corte, deja 23 días para producción y borra los 8 a predecir."""
-    train, produccion = separar_datos(crear_ventas(), fin_train="2015-04-30")
-    assert train.index.max() == pd.Timestamp("2015-04-30")
-    assert produccion.index.nunique() == 23
-    ultimos_8 = produccion.index.unique().sort_values()[-8:]
-    assert (produccion.loc[produccion.index.isin(ultimos_8), "ventas"] == 0).all()
-    assert (produccion.loc[~produccion.index.isin(ultimos_8), "ventas"] > 0).any()

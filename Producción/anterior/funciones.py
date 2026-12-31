@@ -1,3 +1,10 @@
+"""
+Modelo anterior: un modelo de árboles por serie, con pronóstico recursivo.
+
+Ya no se usa para predecir: lo reemplazó modelo_unico.py (DEC-021). Se conserva para poder
+compararlo (04_scripts/evaluacion.py) y porque la guía 1 explica sus correcciones.
+"""
+
 from pathlib import Path
 
 import numpy as np
