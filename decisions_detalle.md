@@ -438,7 +438,7 @@ Efecto de cada arreglo, acumulado (8 días, 20 series, 8 cortes de 2015, pandas 
 
 ## DEC-017: Medir producción a 8 días, en las 20 series
 
-**Área:** evaluacion | **Fase:** Producción (subentregable 1) | **Fecha:** 2026-12-31 | **Estado:** Vigente
+**Área:** evaluacion | **Fase:** Producción (subentregable 1) | **Fecha:** 2026-12-31 | **Estado:** Superada por DEC-018
 
 **Decisión:** `04_scripts/medir_produccion.py` entrena y predice en 8 cortes de 8 días, cada 42 días, entre enero y noviembre de 2015. Usa las 20 series, el MAE y una línea base: repetir la semana pasada. Todas las fechas están dentro de `train`.
 
@@ -451,5 +451,33 @@ Resultado: producción corregida 8,4 (31,8 % de las ventas) contra 8,8 (33,1 %) 
 **Conclusión:** La línea base más difícil depende de la serie y del horizonte: hay que volver a medirla cuando cambia el problema. Unificar la medición de todos los modelos queda para el subentregable 2.
 
 **Código afectado:** `04_scripts/medir_produccion.py`.
+
+---
+
+## DEC-018: Una sola forma de medir todos los modelos
+
+**Área:** evaluacion | **Fase:** 05 Comparación (subentregable 2) | **Fecha:** 2026-12-31 | **Estado:** Vigente
+
+**Decisión:** Todos los modelos se miden con `04_scripts/evaluacion.py`: horizonte de 8 días, las 20 series y 13 cortes cada 28 días, con pronósticos del 2014-12-02 al 2015-11-10. Las ventas futuras se borran antes de llamar al modelo. La métrica que decide es el MAE. Al lado se miran el sesgo, el error relativo a la semana pasada (media geométrica de las 20 series) y en cuántas series y cortes gana.
+
+**Alternativa descartada:** (a) Seguir con los 8 cortes de DEC-017. (b) Unificar a 28 días. (c) Usar solo el MAE.
+
+**Por qué la descartamos:** (a) Iban de enero a noviembre y dejaban afuera diciembre, un mes que ya había dado resultados distintos en DEC-015. (b) El caso pide 8 días. (c) `CA_3` / `FOODS_3_090` vende 127 por día y domina el promedio: sin ella, la ventaja de producción baja de 21 % a 14 %.
+
+| Método | MAE | % de ventas | Sesgo | Error relativo | Series ganadas | Cortes ganados |
+|---|---|---|---|---|---|---|
+| Producción | 8,34 | 30,5 % | +1,06 | 0,84 | 17 | 11 |
+| SARIMAX (DEC-015) | 9,26 | 33,9 % | +0,33 | 0,92 | 17 | 9 |
+| Media de 4 semanas | 10,51 | 38,4 % | +0,04 | 0,95 | 12 | 7 |
+| Semana pasada | 10,57 | 38,7 % | −0,06 | 1,00 | - | - |
+
+- **Los cortes importan:** con los 8 de DEC-017 la semana pasada daba 8,8 y con estos 13 da 10,6. Producción casi no cambia (8,4 y 8,3).
+- **Rachas de ceros:** producción pierde contra la semana pasada en `FOODS_3_120` (las dos tiendas) y en `CA_4` / `FOODS_3_329`.
+- **SARIMAX:** es el mejor en 6 series, incluida la de estudio (11,1 contra 11,6 de producción). En las otras 19 se usa la misma especificación, sin elegir órdenes, y con el 25 de diciembre imputado como en DEC-012.
+- **Límite:** ningún corte incluye un 25 de diciembre.
+
+**Conclusión:** La vara para el modelo único es un MAE de 8,3 con un error relativo de 0,84 o menos. Diferencias de una o dos décimas no alcanzan para elegir. Los cortes quedan fijos: cambiarlos después de ver resultados sería elegir la prueba que favorece al modelo.
+
+**Código afectado:** `04_scripts/evaluacion.py`, `04_scripts/medir_produccion.py`, `03_notebooks/05_Comparacion_Modelos.ipynb`, `tests/test_evaluacion.py`.
 
 ---
