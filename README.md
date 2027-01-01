@@ -16,13 +16,24 @@ Predicción de las ventas diarias de los próximos 8 días para 10 productos en 
 
 El error está en unidades por día (MAE). Los datos reservados se usaron una sola vez, al final. Las dos columnas no se comparan entre sí, porque en diciembre se vendió menos.
 
-## La historia en cinco pasos
+**¿Y cuánto stock tener?** El proyecto también calcula cuántas unidades hacen falta según cada cuántos días se acepta quedarse corto, sin suponer costos:
+
+| Nivel de servicio | Alcanzó de verdad | Stock por día | Sobra por día |
+|---|---|---|---|
+| 80 | 82 % de los días | 33,8 | 8,2 |
+| **90** | **91 %** | **38,7** | **12,2** |
+| 95 | 94 % | 43,2 | 16,3 |
+
+En el nivel 90 sobra un **27 % menos** que con una regla simple que cubre casi los mismos días. Son promedios por serie en los mismos 13 momentos.
+
+## La historia en seis pasos
 
 1. **Entender los datos.** Había series con hasta 361 días seguidos en cero y tiendas cerradas en Navidad: ceros que no son falta de demanda.
 2. **Empezar por lo simple.** Un SARIMAX sobre la serie más limpia ganaba en las pruebas, pero perdió contra un promedio simple al medirlo en un mes nuevo. Quedó documentado así.
 3. **Corregir el código de producción.** Tenía errores que no lo hacían fallar, pero empeoraban el pronóstico. El principal: los 20 productos usaban las transformaciones aprendidas del último. Corregirlos bajó el error de 9,6 a 8,4 en la prueba de ese momento.
 4. **Medir todo con la misma vara.** 13 momentos de un año, 20 series, 8 días y dos reglas simples como referencia.
 5. **Reemplazar 20 modelos por uno.** Aprende de todos los productos juntos y ganó también en los datos reservados.
+6. **Pasar del pronóstico al stock.** Un modelo por nivel de servicio, y la comprobación de que cada nivel alcanza lo que promete.
 
 ## Qué se puede ver acá
 
@@ -30,6 +41,7 @@ El error está en unidades por día (MAE). Los datos reservados se usaron una so
 |---|---|
 | Modelo global con pronóstico directo | [`Producción/modelo_unico.py`](Producción/modelo_unico.py) |
 | Comparación de variantes, importancia de variables y medición final | [notebook 06](03_notebooks/06_Modelo_Unico.ipynb) |
+| Regresión por cuantiles para decidir stock, y su calibración | [`Producción/stock.py`](Producción/stock.py) y [notebook 07](03_notebooks/07_Stock_Nivel_Servicio.ipynb) |
 | Backtesting sin fuga de información | [`04_scripts/evaluacion.py`](04_scripts/evaluacion.py) |
 | Series de tiempo clásicas: estacionariedad, ACF/PACF, SARIMAX | [notebook 04](03_notebooks/04_SARIMA.ipynb) |
 | Tests de los datos, el modelo y la medición | [`tests/`](tests) |
@@ -42,6 +54,7 @@ Leé las guías en orden. Están escritas para entender todo sin abrir el códig
 1. [Producción corregida](01_Documentos/guia_01_produccion_corregida.md): qué errores tenía el código y qué enseña cada uno.
 2. [Una sola forma de medir](01_Documentos/guia_02_una_sola_forma_de_medir.md): cómo comparar modelos sin engañarse.
 3. [Un solo modelo](01_Documentos/guia_03_un_solo_modelo.md): cómo funciona el modelo actual y cómo contarlo en una entrevista.
+4. [Cuánto stock tener](01_Documentos/guia_04_stock_por_nivel_de_servicio.md): cómo pasar del pronóstico a una decisión de compra.
 
 La teoría de series de tiempo está en [`fundamentos_series_tiempo.md`](01_Documentos/fundamentos_series_tiempo.md).
 
@@ -52,6 +65,7 @@ La teoría de series de tiempo está en [`fundamentos_series_tiempo.md`](01_Docu
 | 1. Producción corregida | Arreglos en `Producción/`, tests, medición y guía de estudio | Hecho |
 | 2. Una sola forma de medir | Todos los modelos a 8 días, en las 20 series, contra las mismas reglas simples | Hecho |
 | 3. Un solo modelo para las 20 series | Modelo único, prueba con las rachas de ceros, regla de Navidad y medición final | Hecho |
+| Mejora: stock por nivel de servicio | Modelos por cuantil, calibración y tabla de stock contra sobrante | Hecho; falta medirlo con ventas nuevas |
 
 ## Problema
 
@@ -74,8 +88,9 @@ Predecir las ventas diarias de los próximos 8 días por producto y tienda. El e
 5. **Modelado clásico** (`04_SARIMA.ipynb`): descomposición, estacionariedad, ACF/PACF, líneas base, SARIMAX con Fourier, backtesting y medición en `valid` sobre `CA_3` / `FOODS_3_586`.
 6. **Comparación de modelos** (`05_Comparacion_Modelos.ipynb`): todos los modelos a 8 días, en las 20 series y en 13 momentos de un año, con las funciones de `04_scripts/evaluacion.py`.
 7. **Modelo único** (`06_Modelo_Unico.ipynb`): variantes, comparación y medición final en `reserva`.
-8. **Producción** (`Producción/`): preparación de datos, reentrenamiento y predicción a 8 días con el modelo único (ver [`explicacion.md`](Producción/instrucciones/explicacion.md)).
-9. **Documentación:** cada decisión no obvia queda en `decisions.md`.
+8. **Stock** (`07_Stock_Nivel_Servicio.ipynb`): cuánto stock hace falta para cada nivel de servicio y si cumple.
+9. **Producción** (`Producción/`): preparación de datos, reentrenamiento, predicción a 8 días con el modelo único y stock por nivel (ver [`explicacion.md`](Producción/instrucciones/explicacion.md)).
+10. **Documentación:** cada decisión no obvia queda en `decisions.md`.
 
 ## Decisiones técnicas importantes
 
@@ -88,6 +103,10 @@ Un producto vende 127 unidades por día y otro, 4. Para que aprendan juntos, el 
 ### Lo que no funcionó también cuenta (DEC-020)
 
 Se esperaba que las variables sobre rachas de ceros ayudaran. No mejoraron (7,7 contra 7,5), y sacar esas rachas del entrenamiento empeoró (8,2). Con una regla fijada antes de medir, quedó la versión más simple.
+
+### Nivel de servicio en vez de costos supuestos (DEC-022)
+
+Los costos de faltante y sobrante no están en los datos. En lugar de inventarlos, se entrena un modelo por cuantil para los niveles 50, 80, 90 y 95, y el negocio elige mirando cuánto sobrante suma cada paso.
 
 ### Split temporal en tres partes (DEC-002)
 
@@ -134,25 +153,26 @@ Horizonte de 28 días, MAE como métrica, dos líneas base y backtesting con 6 c
 | Comparación única (8 días, 20 series, 13 cortes) | Producción 8,3; SARIMAX 9,3; media de 4 semanas 10,5; semana pasada 10,6 | El modelo anterior ganaba en 11 de 13 cortes y en 17 de 20 series (DEC-018) |
 | Modelo único (misma comparación) | 7,5; gana en 13 de 13 cortes y en 20 de 20 series | Aprender de todas las series juntas rinde más que hacerlo por separado (DEC-019) |
 | Medición final en `reserva` | 5,6 contra 9,1 del modelo anterior; sin Navidad, 5,9 contra 8,4 | Reemplaza al anterior en `Producción/` (DEC-021) |
+| Stock por nivel de servicio | Los niveles 80, 90 y 95 alcanzaron 82, 91 y 94 % de los días | Cumplen lo prometido en promedio; por serie, el nivel 90 va de 85 % a 100 % (DEC-022) |
 | Autocorrelación | PACF se corta tras el retardo 1 (0,43); ACF en múltiplos de 7 entre 0,29 y 0,40 | AR(1) más ciclo semanal fijo: se parte de SARIMA(1, 0, 0)(1, 0, 0)₇ y se comparan 6 candidatos (DEC-014) |
 
 ## Estructura del proyecto
 
 ```
 .
-├── 01_Documentos/           # Guías de estudio: fundamentos, producción corregida, medición y modelo único
+├── 01_Documentos/           # Guías de estudio: fundamentos, producción corregida, medición, modelo único y stock
 ├── 02_datos/
 │   ├── 01_Originales/       # hipermercado.db (SQLite, no versionada)
 │   ├── 02_Validacion/       # validacion.parquet y reserva.parquet
 │   ├── 03_Entrenamiento/    # tablon_analitico, tablon_limpio y train (parquet)
 │   └── 04_Caches/           # Intermedios regenerables
-├── 03_notebooks/            # 01 importación (pandas y SQL), 02 limpieza/EDA, 03 calidad, 04 SARIMA, 05 comparación, 06 modelo único
-├── 04_scripts/              # evaluacion.py (medición común) y medir_produccion.py
+├── 03_notebooks/            # 01 importación (pandas y SQL), 02 limpieza/EDA, 03 calidad, 04 SARIMA, 05 comparación, 06 modelo único, 07 stock
+├── 04_scripts/              # evaluacion.py (medición común), medir_produccion.py y evaluacion_stock.py
 ├── 05_modelos/              # Vacía: modelos entrenados
-├── 06_resultados/           # Gráfico del pronóstico final
+├── 06_resultados/           # Gráficos del pronóstico final y del stock
 ├── 07_despliegue/           # Vacía
 ├── 99_otros/                # Diagrama de relaciones entre tablas
-├── Producción/              # preparar_datos.py, reentrenamiento.py, ejecucion.py, modelo_unico.py e instrucciones
+├── Producción/              # preparar_datos.py, reentrenamiento.py, ejecucion.py, modelo_unico.py, stock.py e instrucciones
 │   └── anterior/            # El modelo por serie que se usaba antes, solo para comparar
 ├── tests/                   # Tests de Producción/ y de la medición
 ├── decisions.md             # Índice y pendientes de decisiones
@@ -185,19 +205,21 @@ python3 -m venv .venv
 **Ejecución:**
 
 1. Copiar `hipermercado.db` a `02_datos/01_Originales/`.
-2. Abrir `03_notebooks/` con el kernel `agentic_ds_forecasting_retail` y correr en orden: `01_Importacion_Datos.ipynb`, `02_Limpieza_EDA.ipynb`, `03_Calidad_Datos_EDA.ipynb`, `04_SARIMA.ipynb`, `05_Comparacion_Modelos.ipynb`, `06_Modelo_Unico.ipynb`. (`01_Importacion_Datos_SQL.ipynb` es la versión en SQL del 01.)
+2. Abrir `03_notebooks/` con el kernel `agentic_ds_forecasting_retail` y correr en orden: `01_Importacion_Datos.ipynb`, `02_Limpieza_EDA.ipynb`, `03_Calidad_Datos_EDA.ipynb`, `04_SARIMA.ipynb`, `05_Comparacion_Modelos.ipynb`, `06_Modelo_Unico.ipynb`, `07_Stock_Nivel_Servicio.ipynb`. (`01_Importacion_Datos_SQL.ipynb` es la versión en SQL del 01.)
 3. Para producción: ver [`Producción/instrucciones/explicacion.md`](Producción/instrucciones/explicacion.md). Desde esa carpeta, con el notebook 01 ya corrido: `python preparar_datos.py`, `python reentrenamiento.py` y `python ejecucion.py`.
-4. Para revisar que todo siga funcionando, desde la raíz: `python -m pytest`. Para medir el error de producción: `python 04_scripts/medir_produccion.py`.
+4. Para revisar que todo siga funcionando, desde la raíz: `python -m pytest`. Para medir el error de producción: `python 04_scripts/medir_produccion.py`. Para comprobar los niveles de stock: `python 04_scripts/evaluacion_stock.py`.
 
 **Ojo con los nombres:** la carpeta es `Producción` (con tilde). En Linux y macOS el casing importa.
 
 ## Limitaciones y próximos pasos
 
-- **El modelo se queda corto:** predice entre 1 y 2 unidades menos por día. Para comprar mercadería hay que sumar un stock de seguridad. Entrenar con error cuadrático casi elimina ese sesgo, a cambio de 0,2 más de error; elegir depende de cuánto cuesta quedarse sin stock.
+- **El pronóstico se queda corto:** predice entre 1 y 2 unidades menos por día. Para comprar mercadería conviene usar `stock_por_nivel.csv` (DEC-022) y no `predicciones.csv`.
+- **El stock es por día y se basa en ventas, no en demanda.** No hay que sumar los 8 días para una compra semanal, porque da de más. Si un producto se agotó, los datos muestran menos de lo que se quería comprar.
+- **El stock por nivel no tiene una medición limpia todavía:** los 13 momentos se usaron para elegir el método.
 - **La medición final son tres pronósticos de un solo mes**, y los datos reservados ya se usaron. Para medir limpio un próximo cambio hacen falta ventas nuevas.
 - **El SARIMAX se ajustó a fondo en una sola serie**, `CA_3` / `FOODS_3_586`. En las otras 19 se usa la misma especificación.
 - **El SARIMAX no supera de forma consistente la línea base** (paso 5 del notebook 04, DEC-015). `valid` ya se usó y no se retoca el modelo con él. El modelo único lo supera, así que no es prioritario mejorarlo.
-- **Decisiones pendientes** (en `decisions.md`): el costo de quedarse sin stock, el precio 1,00 de `FOODS_3_090` (¿relleno o descuento real?, no verificado), la promoción de agosto-septiembre 2013 y un posible efecto del día del mes (SNAP).
+- **Decisiones pendientes** (en `decisions.md`): qué nivel de servicio usar, el precio 1,00 de `FOODS_3_090` (¿relleno o descuento real?, no verificado), la promoción de agosto-septiembre 2013 y un posible efecto del día del mes (SNAP).
 - **Solo 2,86 años de datos:** no alcanza para estimar bien el ciclo anual día por día.
 - **Los precios de los próximos 8 días se suponen conocidos.** Sin ellos el error casi no cambia (7,6).
 - **No cubre** promociones planificadas ni nuevos productos.

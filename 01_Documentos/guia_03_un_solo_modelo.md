@@ -104,7 +104,7 @@ La causa: se entrena para minimizar el error absoluto, y eso lleva a predecir el
 ¿Importa? Depende del uso. Para comprar mercadería, quedarse corto es quedarse sin stock, y suele costar más que tener algo de sobra. Quien use el pronóstico para eso tiene que sumarle un **stock de seguridad**. Hay otras dos opciones:
 
 - **Entrenar con error cuadrático**, que apunta al promedio. Se probó en los 13 momentos: el sesgo pasa de −1,3 a −0,1 y el error medio sube de 7,5 a 7,7. Es barato si lo que importa es no quedarse corto.
-- **Regresión por cuantiles:** entrenar el modelo para que prediga un valor más alto a propósito. No se probó.
+- **Regresión por cuantiles:** entrenar el modelo para que prediga un valor más alto a propósito. Se hizo después: ver la [guía 4](guia_04_stock_por_nivel_de_servicio.md).
 
 No se cambió el modelo porque la métrica acordada es el error medio. Esa decisión le toca a quien conoce el costo de cada error.
 

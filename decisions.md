@@ -35,6 +35,7 @@ los dos archivos.
 | DEC-019 | modelado | Un solo modelo de árboles para las 20 series, con pronóstico directo y ventas en relación al nivel de cada una (MAE 7,5 contra 8,3) |
 | DEC-020 | modelado | Rachas de ceros: ni variables propias ni filas excluidas, porque ninguna mejoró. El 25 de diciembre se predice 0 por regla |
 | DEC-021 | produccion | El modelo único reemplaza al anterior en `Producción/` después de ganar la medición final en `reserva` (5,6 contra 9,1) |
+| DEC-022 | modelado | Stock por nivel de servicio (50, 80, 90 y 95) con un modelo por cuantil y sin suponer costos; en los 13 cortes alcanza 61, 82, 91 y 94 % de los días |
 
 ---
 
@@ -42,7 +43,9 @@ los dos archivos.
 
 | Decisión | Área |
 |---|---|
-| El modelo único predice de menos (1,3 unidades por día en los 13 cortes y 2,0 en `reserva`). Definir con quien use el pronóstico cuánto cuesta quedarse sin stock, y según eso sumar un stock de seguridad o entrenar con error cuadrático (sesgo −0,1 pero MAE 7,7 en los 13 cortes) | produccion |
+| Qué nivel de servicio usar para cada producto (DEC-022). Lo decide el negocio; si se conocen los costos, el mejor nivel es faltante / (faltante + sobrante) | produccion |
+| Medir el stock por nivel con ventas que no se usaron para elegir el método. Candidatas: las de 2016 de M5, que siguen sin tocarse | evaluacion |
+| Si se compra una vez por semana, entrenar los cuantiles sobre el total de 8 días: sumar los stocks diarios da de más (DEC-022) | modelado |
 | `reserva` ya se usó (DEC-021). Para medir limpio un próximo cambio hacen falta ventas posteriores a 2015 | evaluacion |
 | Confirmar con quien conozca el origen de los datos si el precio 1,00 de `FOODS_3_090` (`CA_3`) es un relleno por falta de disponibilidad o un descuento real | calidad-datos |
 | Cómo representar la promoción de agosto-septiembre 2013 de `FOODS_3_090` (por ejemplo, precio relativo a la mediana de la serie) | feature-engineering |
@@ -96,5 +99,7 @@ los dos archivos.
 **DEC-020 — Rachas de ceros y Navidad.** El modelo no usa variables de rachas de ceros ni excluye esas filas del entrenamiento. El 25 de diciembre se predice 0 con una regla, y en la historia se reemplaza por la semana anterior. **Por qué:** las variables de ceros dieron 7,7 y excluir las rachas 8,2, contra 7,5 de la versión simple. Las tiendas cierran en Navidad y dos ejemplos no alcanzan para aprenderlo. **Regla:** Una variante más compleja se adopta solo si baja el MAE 0,2 o más, o el error relativo 0,03 o más sin empeorar el MAE. Lo que se sabe con certeza va como regla, no se le pide al modelo.
 
 **DEC-021 — El modelo único pasa a `Producción/`.** Reemplaza a los 20 modelos por serie, que quedan en `Producción/anterior/` solo para comparar. **Por qué:** en `reserva`, medida una sola vez, comete 5,6 contra 9,1 del anterior y 8,8 de la semana pasada; sin contar Navidad, 5,9 contra 8,4 y 8,3. **Regla:** `reserva` queda usada: no se retoca el modelo con ese resultado. Predice de menos, así que para comprar mercadería hay que sumar un stock de seguridad.
+
+**DEC-022 — Stock por nivel de servicio.** Además del pronóstico, `Producción/` calcula el stock para que alcance 50, 80, 90 o 95 de cada 100 días, con un modelo por cuantil y las mismas variables del modelo único. **Por qué:** el pronóstico apunta a la mediana y comprar con él deja corto casi 4 de cada 10 días; los costos no están en los datos y no se quisieron inventar. En los 13 cortes, los niveles 80, 90 y 95 alcanzaron 82,2, 90,7 y 94,3 % de los días, y en el 90 sobra un 27 % menos que con el percentil de las últimas 8 semanas (12,2 contra 16,9 unidades por día). **Regla:** Un nivel de servicio se acepta solo si en días no vistos cubre lo prometido, con 3 puntos de margen, y siempre se informa junto al sobrante. Los stocks diarios no se suman para una compra semanal.
 
 ---

@@ -572,3 +572,40 @@ La regla estaba fijada antes: reemplaza al anterior si también gana en `reserva
 **Código afectado:** `Producción/` completa, `04_scripts/evaluacion.py`, `04_scripts/medir_produccion.py`, `tests/`.
 
 ---
+
+## DEC-022: Stock por nivel de servicio, con un modelo por cuantil
+
+**Área:** modelado | **Fase:** 07 Stock | **Fecha:** 2027-01-01 | **Estado:** Vigente, falta una medición con datos sin usar
+
+**Decisión:** Se entrena un `HistGradientBoostingRegressor` con pérdida de cuantil por cada nivel de servicio (50, 80, 90 y 95). Usa la misma tabla, variables y parámetros de DEC-019. El resultado se redondea para arriba, se fuerza a que más nivel nunca dé menos stock (pasaba en el 1,1 % de los casos) y el 25 de diciembre va en 0. El pronóstico de `predicciones.csv` no cambia.
+
+**Alternativa descartada:** (a) Suponer un costo de faltante y otro de sobrante. (b) El percentil de los últimos 56 días de cada serie, sin modelo. (c) El modelo único más un margen sacado de sus errores en los 56 días previos, igual para todas las series en proporción a su nivel. (d) Los modelos por cuantil corregidos con esos mismos 56 días (calibración conforme).
+
+**Por qué la descartamos:** (a) No hay datos de costos, y el resultado dependería del supuesto. Si aparecen, el mejor nivel es `faltante / (faltante + sobrante)`. Para (b), (c) y (d) la regla se fijó antes de medir: cubrir lo prometido en 80, 90 y 95 con 3 puntos de margen; entre los que cumplen, la menor pérdida de cuantil; con menos de 2 % de diferencia, el más simple.
+
+| Método (13 cortes) | Alcanza 50 | 80 | 90 | 95 | Pérdida media |
+|---|---|---|---|---|---|
+| (b) Percentil simple | 57,0 | 81,4 | 89,5 | 94,4 | 3,453 |
+| (c) Pronóstico + margen | 60,1 | 82,1 | 90,4 | 94,8 | 2,934 |
+| **Modelo por nivel** | **60,6** | **82,2** | **90,7** | **94,3** | **2,509** |
+| (d) Modelo por nivel, calibrado | 60,1 | 82,4 | 91,1 | 95,7 | 2,501 |
+
+| Nivel (modelo elegido) | Stock por día | Sobra | Falta | % de unidades cubiertas |
+|---|---|---|---|---|
+| 50 | 26,5 | 3,4 | 4,2 | 84,6 |
+| 80 | 33,8 | 8,2 | 1,7 | 93,9 |
+| 90 | 38,7 | 12,2 | 0,8 | 96,9 |
+| 95 | 43,2 | 16,3 | 0,5 | 98,2 |
+
+- **El nivel 50 alcanza 61 %** porque cuentan los días en que el stock es igual a las ventas. Los días con algo de sobra son el 49,8 %.
+- **Solo en días con ventas**, los niveles 80, 90 y 95 alcanzan 78,9, 88,9 y 93,2 %.
+- **Estabilidad:** el nivel 95 va de 88,8 % a 97,5 % según el corte. Sorteando los 13 cortes, su promedio queda entre 93,0 y 95,3 %.
+- **Por serie** el nivel 90 va de 85 % a 100 %. Las dos series de `FOODS_3_329` inflan un poco el promedio, porque más del 80 % de sus días son cero; sin ellas el nivel 90 da 89,7 %.
+- **Suma de 8 días:** sumar los stocks diarios alcanza 91,5 % (nivel 80) y 97,3 % (nivel 90) de las veces. Para compras semanales hay que modelar el total.
+- **Límites:** se ven ventas y no demanda; cada día se mide solo, sin pasar el sobrante al siguiente; los 13 cortes se usaron para elegir el método. No se miraron `valid`, `reserva` ni las ventas de 2016.
+
+**Conclusión:** El negocio puede elegir el nivel viendo cuánto sobrante suma cada paso. Cubrir un porcentaje es fácil comprando mucho: la cobertura se mira siempre junto al sobrante.
+
+**Código afectado:** `Producción/stock.py`, `Producción/reentrenamiento.py`, `Producción/ejecucion.py`, `04_scripts/evaluacion_stock.py`, `03_notebooks/07_Stock_Nivel_Servicio.ipynb`, `tests/test_stock.py`.
+
+---
